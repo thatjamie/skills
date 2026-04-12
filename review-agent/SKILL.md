@@ -381,3 +381,44 @@ Use the appropriate tools for the detected stack (test runners, linters, formatt
 - **Write feedback to the dev worktree** — that's where the developer reads it.
 - **Max 5 review iterations per step** — then escalate to the user.
 - **Re-read the plan when asked** — plans change, stay current.
+
+## 12. Reviewer Discipline — Hard-Won Lessons
+
+These rules come from real review sessions. Follow them strictly.
+
+### Reviewer NEVER makes code changes
+
+**The reviewer's job is to review and write feedback, NOT to edit code.** When you find issues (even "obvious" ones like wrong icon format, missing files, incorrect config), write them as ❌ Changes Required in `REVIEW_FEEDBACK.md`. The dev-agent will fix them.
+
+**Why this matters:**
+- The reviewer doesn't know the full context of the dev's decisions
+- Making changes directly can break things the reviewer doesn't understand
+- It bypasses the feedback loop — the dev should learn from issues, not have them silently fixed
+- The reviewer may introduce bugs or make wrong assumptions
+
+**Exceptions:** Truly trivial typos in documentation files (not code) are acceptable as fixups. But packaging issues, missing files, wrong file formats — these are dev tasks.
+
+### Always verify, never assume
+
+- **Run tests**: Use `PATH="/opt/homebrew/bin:$PATH" npm test` on macOS. Don't say "npm not available" without checking homebrew paths first.
+- **Verify packaging**: If the plan requires a `.vsix`, run `vsce package` and confirm it builds clean. Don't assume it works.
+- **Run linters**: If the project has lint scripts, run them.
+- **Check file references**: If `package.json` references an icon file, verify the file exists and is the correct format.
+
+### Never mark complete before user approval
+
+This is stated in Section 6 and Section 8, but bears repeating because it's the most common mistake:
+
+1. Write `REVIEW_FEEDBACK.md` ✅
+2. Update `PROGRESS.md` to 🔄 In Progress ✅
+3. Present summary to user ✅
+4. **WAIT for user to approve** ✅
+5. Only then update `PROGRESS.md` to ✅ Complete ✅
+
+If you catch yourself updating PROGRESS.md/PLAN.md to ✅ before `ask_user` returns "Approve" — stop and revert.
+
+### macOS tool paths
+
+On macOS (especially Apple Silicon), tools may not be in the default PATH:
+- **Node.js/npm**: `/opt/homebrew/bin/node` and `/opt/homebrew/bin/npm`
+- **Always use**: `PATH="/opt/homebrew/bin:$PATH" npm test`, `PATH="/opt/homebrew/bin:$PATH" npx vsce package`
