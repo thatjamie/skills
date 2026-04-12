@@ -18,12 +18,17 @@ graph TD
     E --> F[Review diff against plan]
     F --> G{Issues found?}
     G -->|Yes| H[Optionally make fixup suggestions]
-    G -->|No| I[Write approval in REVIEW_FEEDBACK.md]
-    H --> J[Write feedback in REVIEW_FEEDBACK.md]
-    J --> K[Request manual approval]
-    I --> K
-    K -->|Approved| L[Update PROGRESS.md]
-    K -->|Changes needed| F
+    G -->|No| I[Write APPROVED in REVIEW_FEEDBACK.md]
+    H --> J[Write CHANGES_REQUIRED in REVIEW_FEEDBACK.md]
+    I --> K[Update PROGRESS.md: step still In Progress]
+    J --> K
+    K --> L[Request manual approval]
+    L -->|Approved| M{Review status?}
+    M -->|APPROVED| N[Update PROGRESS.md: step ✅ Complete]
+    M -->|CHANGES_REQUIRED| O[Dev-agent addresses feedback]
+    L -->|Changes needed| P[Adjust REVIEW_FEEDBACK.md]
+    P --> L
+    O --> F
 ```
 
 ## 1. Read and Understand the Plan
@@ -99,6 +104,11 @@ cat "../${PROJECT_NAME}-dev/DECISIONS.md"
 
 Past decisions provide critical context — the developer may have chosen an approach in Step 1 that affects how you evaluate Step 3. Understanding these decisions prevents you from flagging something as an issue when it was actually a deliberate choice.
 
+**IMPORTANT: Verify DECISIONS.md is updated every step.** The dev-agent must append new decisions to `DECISIONS.md` for each step — not just document them in `DEV_NOTES.md`. If `DECISIONS.md` is missing entries for the current step, flag it as a blocking review issue. `DECISIONS.md` is the persistent cross-step decision log that ensures:
+- Future steps respect past architectural choices
+- The reviewer can verify cross-step consistency
+- No decisions are lost when `DEV_NOTES.md` is overwritten between steps
+
 ### DEV_NOTES.md
 
 Then read `DEV_NOTES.md` from the dev worktree:
@@ -173,6 +183,16 @@ git commit -m "fix(review): minor fixup for [issue]"
 ```
 
 - Only do this for **minor issues** — do not rewrite the developer's logic.
+
+### Handling developer disputes
+
+The developer may disagree with your review feedback and push back with reasoning. **You are not infallible** — your review may contain incorrect or overly strict findings. When the developer disputes an issue:
+
+1. **Re-read the relevant code carefully** — verify your claim against the actual implementation, not your memory of it.
+2. **Evaluate the developer's reasoning objectively** — is their argument technically sound? Does their approach satisfy the plan requirements even if differently from what you suggested?
+3. **Accept the dispute if it makes sense** — if the developer's reasoning is valid (e.g., the code already handles the case, the pattern is idiomatic, the concern is already addressed elsewhere), acknowledge the error and drop the issue.
+4. **Reject the dispute if it doesn't** — if the developer's reasoning doesn't hold (e.g., the edge case is real, the bug exists, the plan requirement is unmet), explain why clearly and keep the issue as blocking.
+5. **Document disputes in the review** — note any disputes and their resolution in REVIEW_FEEDBACK.md so there's a clear record.
 - If the fix is non-trivial, write it as feedback in `REVIEW_FEEDBACK.md` instead.
 - Document any fixups you made in the review feedback.
 
@@ -233,9 +253,9 @@ EOF
 
 ### When to update
 
-- **After completing a review** — update the step's status and iteration count
-- **After approving a step** — mark the step as ✅ Complete
-- **After requesting changes** — increment the iteration count
+- **After writing REVIEW_FEEDBACK.md** — keep the step as 🔄 In Progress (review is ongoing until user approves)
+- **After user approves an APPROVED review** — mark the step as ✅ Complete
+- **If user requests changes to your review** — adjust REVIEW_FEEDBACK.md, keep step In Progress, do not increment iteration (iteration only increments when dev-agent submits a new implementation)
 
 ### Structure
 
@@ -266,7 +286,7 @@ EOF
 | 🔄 | In Progress | Currently being implemented or reviewed |
 | ✅ | Complete | Fully implemented, reviewed, and approved |
 
-When you approve a step, update its row to ✅ and move on. The dev-agent will see this and know to start the next step.
+Only mark a step as ✅ Complete after the user explicitly approves your APPROVED review. Do not mark Complete before user approval — keep the step 🔄 In Progress while awaiting user confirmation.
 
 ## 7. DECISIONS.md
 
@@ -282,14 +302,18 @@ If you spot that a current implementation contradicts a past decision, flag it �
 
 **This is mandatory. Never finalize review without explicit user approval.**
 
-1. Present a summary of your review:
+1. Complete your review of the code against the plan.
+2. Write `REVIEW_FEEDBACK.md` to the dev worktree with your findings (APPROVED or CHANGES_REQUIRED).
+3. Update `PROGRESS.md` — keep the step as 🔄 In Progress (do NOT mark Complete yet).
+4. Present a summary to the user:
    - Overall assessment
    - Key issues found (if any)
-   - Whether you're recommending approval or changes
-2. Show the key parts of the diff or specific files you want to highlight.
-3. Ask the user: "I've completed the review. Here's my recommendation: [APPROVED/CHANGES_REQUIRED]. Do you approve this review, or would you like me to adjust anything?"
-4. Only after explicit approval, write `REVIEW_FEEDBACK.md` to the dev worktree.
-5. After writing feedback, update `PROGRESS.md` with the review result.
+   - Your recommendation: APPROVED or CHANGES_REQUIRED
+5. Show the key parts of the diff or specific files you want to highlight.
+6. Ask the user: "I've completed the review. Here's my recommendation: [APPROVED/CHANGES_REQUIRED]. Do you approve this review, or would you like me to adjust anything?"
+7. **If the user approves an APPROVED review** → update `PROGRESS.md` to mark the step as ✅ Complete.
+8. **If the user approves a CHANGES_REQUIRED review** → the dev-agent will read `REVIEW_FEEDBACK.md` and address the issues. Wait for their next iteration.
+9. **If the user requests changes to your review** → adjust `REVIEW_FEEDBACK.md` based on their feedback, keep the step In Progress, and ask for approval again.
 
 ## 9. Iteration Loop
 
@@ -348,7 +372,8 @@ Use the appropriate tools for the detected stack (test runners, linters, formatt
 ## Important Reminders
 
 - **Only review the current step** — do not review future steps or out-of-scope items.
-- **Never finalize without user approval** — always ask before writing `REVIEW_FEEDBACK.md`.
+- **Write feedback BEFORE asking for approval** — always write `REVIEW_FEEDBACK.md` and update `PROGRESS.md` BEFORE presenting your summary to the user and asking for approval. Never ask "Do you approve?" while the feedback file is empty or unwritten.
+- **Never finalize without user approval** — after writing feedback, ask the user to approve. Only mark ✅ Complete after user approval of an APPROVED review.
 - **Read PROGRESS.md, DECISIONS.md, and DEV_NOTES.md first** — understand the full context before reviewing.
 - **Always update PROGRESS.md after review** — keep the shared state current.
 - **Reference DECISIONS.md in feedback** — don't re-litigate settled decisions unless necessary.

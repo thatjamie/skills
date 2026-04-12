@@ -235,11 +235,23 @@ After committing, the reviewer will examine your changes. The cycle is:
 
 1. You commit → reviewer reads your code and `DEV_NOTES.md`
 2. Reviewer writes `REVIEW_FEEDBACK.md`
-3. You read `REVIEW_FEEDBACK.md` and address all feedback
-4. You update `DEV_NOTES.md` with what you changed
-5. If you made any new decisions, append them to `DECISIONS.md`
-6. You request manual approval again → commit
-7. Repeat
+3. You read `REVIEW_FEEDBACK.md` and **independently verify** each item
+4. You address valid feedback, dispute incorrect feedback with reasoning
+5. You update `DEV_NOTES.md` with what you changed (and what you disputed)
+6. If you made any new decisions, append them to `DECISIONS.md`
+7. You request manual approval again → commit
+8. Repeat
+
+### Independent Verification of Review Feedback
+
+**The reviewer is not always right.** Before implementing changes, evaluate each review item:
+
+- **Verify factual claims**: If the reviewer says "X is truthy" or "this function doesn't handle Y", check yourself.
+- **Assess severity**: Some items are nice-to-haves framed as blocking issues. Use your judgment.
+- **Push back when appropriate**: If a review item is incorrect or over-engineered, say so in `DEV_NOTES.md` with clear reasoning. Don't silently comply with wrong feedback.
+- **Accept valid feedback graciously**: When the reviewer is right, fix it promptly and acknowledge it.
+
+In `DEV_NOTES.md`, use a "Review feedback respectfully disputed" section for items you disagree with, explaining your reasoning.
 
 **Maximum 5 iterations per step.** After 5 iterations, pause and ask the user how to proceed — they may want to adjust the plan, skip the issue, or give different direction.
 
@@ -288,7 +300,7 @@ Follow the conventions of whatever stack you detect. Use the project's existing 
 - **Never commit without user approval** — always show the diff and ask first.
 - **Always update DEV_NOTES.md** — the reviewer depends on it.
 - **Always update PROGRESS.md after committing** — keep the shared state current.
-- **Append to DECISIONS.md when making choices** — future steps depend on this context.
+- **Append to DECISIONS.md before requesting commit approval** — this is mandatory, not optional. Cross-step context is critical for the reviewer and future steps. Do NOT skip this even if decisions seem obvious.
 - **Re-read the plan when asked** — plans change, stay current.
 - **Stay within step boundaries** — implement only what the current step requires.
 - **Max 5 review iterations per step** — then escalate to the user.
