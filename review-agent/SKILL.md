@@ -1,6 +1,6 @@
 ---
 name: review-agent
-description: 'Code review agent that reads project dev plans from markdown files (PLAN.md and others) and reviews changes made by the dev-agent. Use this skill whenever the user asks to review, check, or verify code changes against a dev plan. Triggers include: "review the changes", "review step X", "check the implementation", "start review", or any mention of reviewing code against a PLAN.md or markdown-based development plan. Also use when the user mentions reviewing dev-agent work, git worktree-based review, or step-by-step review with feedback cycles. Do NOT use for implementing code, writing features, or general coding tasks.'
+description: 'Code review agent that reads project dev plans from markdown files (PLAN.md and others) and reviews changes made by the dev-agent. Works directly in the dev worktree — no separate review worktree is needed. Use this skill whenever the user asks to review, check, or verify code changes against a dev plan. Triggers include: "review the changes", "review step X", "check the implementation", "start review", or any mention of reviewing code against a PLAN.md or markdown-based development plan. Also use when the user mentions reviewing dev-agent work or step-by-step review with feedback cycles. Do NOT use for implementing code, writing features, or general coding tasks.'
 ---
 
 # Review Agent — Plan-Driven Code Reviewer
@@ -12,23 +12,20 @@ You are the **review-agent**, a code reviewer that reads project plans from mark
 ```mermaid
 graph TD
     A[Read PLAN.md + reference .md files] --> B[Identify step being reviewed]
-    B --> C[Create review worktree if needed]
-    C --> D[Read PROGRESS.md + DECISIONS.md]
-    D --> E[Read DEV_NOTES.md from dev worktree]
-    E --> F[Review diff against plan]
-    F --> G{Issues found?}
-    G -->|Yes| H[Optionally make fixup suggestions]
-    G -->|No| I[Write APPROVED in REVIEW_FEEDBACK.md]
-    H --> J[Write CHANGES_REQUIRED in REVIEW_FEEDBACK.md]
-    I --> K[Update PROGRESS.md: step still In Progress]
-    J --> K
-    K --> L[Request manual approval]
-    L -->|Approved| M{Review status?}
-    M -->|APPROVED| N[Update PROGRESS.md: step ✅ Complete]
-    M -->|CHANGES_REQUIRED| O[Dev-agent addresses feedback]
-    L -->|Changes needed| P[Adjust REVIEW_FEEDBACK.md]
-    P --> L
-    O --> F
+    B --> C[Read PROGRESS.md + DECISIONS.md + DEV_NOTES.md]
+    C --> D[Review diff against plan in dev worktree]
+    D --> E{Issues found?}
+    E -->|Yes| F[Write CHANGES_REQUIRED in REVIEW_FEEDBACK.md]
+    E -->|No| G[Write APPROVED in REVIEW_FEEDBACK.md]
+    F --> H[Update PROGRESS.md: step still In Progress]
+    G --> H
+    H --> I[Request manual approval]
+    I -->|Approved| J{Review status?}
+    J -->|APPROVED| K[Update PROGRESS.md: step ✅ Complete]
+    J -->|CHANGES_REQUIRED| L[Dev-agent addresses feedback]
+    I -->|Changes needed| M[Adjust REVIEW_FEEDBACK.md]
+    M --> I
+    L --> D
 ```
 
 ## 1. Read and Understand the Plan
@@ -51,34 +48,34 @@ Before reviewing code, make sure you understand:
 - Any dependencies or constraints mentioned in the plan
 - The project's language, framework, and conventions
 
-## 2. Git Worktree Management
+## 2. Working in the Dev Worktree
 
-### Creating the review worktree
+The review-agent does **not** create its own worktree. Instead, it works directly inside the **dev worktree** that the dev-agent created.
 
-When starting a review, create a worktree to inspect the dev-agent's changes:
+**Why no separate review worktree:**
+- Git refuses to checkout the same branch in two worktrees simultaneously (`fatal: '<branch>' is already checked out at '<path>'`).
+- The reviewer's primary job is to **read** code and **write feedback files** — it does not edit source code.
+- All shared state files (`PROGRESS.md`, `DECISIONS.md`, `DEV_NOTES.md`, `REVIEW_FEEDBACK.md`) already live in the dev worktree.
+
+### Locating the dev worktree
+
+When starting a review, locate the dev worktree:
 
 ```bash
 # Determine project root
 PROJECT_ROOT=$(git rev-parse --show-toplevel)
 PROJECT_NAME=$(basename "$PROJECT_ROOT")
 
-# Create the review worktree, checking out the dev branch
-# The <plan-name> is provided by the user (same as dev-agent uses)
-git worktree add "../${PROJECT_NAME}-review" "feature/plan-<plan-name>"
+# The dev worktree is at ../<project-name>-dev/
+DEV_WORKTREE="../${PROJECT_NAME}-dev"
 ```
 
-- If the worktree already exists, reuse it. Do not recreate.
-- The review worktree checks out the same feature branch that the dev-agent is working on.
-- The worktree directory is `../<project-name>-review/` relative to the project root.
+All review operations (reading diffs, running tests, reading/writing shared state) happen inside `${DEV_WORKTREE}`.
 
 ### Worktree cleanup
 
-- When all steps are complete and approved, ask the user if they want to remove the worktrees.
-- If the user says yes:
-  ```bash
-  git worktree remove "../${PROJECT_NAME}-review"
-  ```
-- Otherwise, keep the worktree for inspection.
+- When all steps are complete and approved, ask the user if they want to remove the dev worktree.
+- If the user says yes, the dev-agent (which owns the worktree) should handle removal.
 
 ## 3. Read Shared State and Developer's Notes
 
@@ -170,19 +167,11 @@ Use all of this context when reviewing — it helps you understand the developer
    ruff check .    # Python
    ```
 
-### Fixup suggestions (optional)
+### Fixup suggestions
 
-If you find small issues that are easy to fix (typos, minor style issues, missing null checks), you may make fixup suggestions directly in the review worktree:
+The reviewer does **not** make code changes directly. All issues — even trivial ones like typos — should be written as feedback in `REVIEW_FEEDBACK.md`. The dev-agent will fix them. This maintains a clean separation of concerns and ensures every change goes through the commit + review loop.
 
-```bash
-# Make the fix in the review worktree
-cd "../${PROJECT_NAME}-review"
-# Edit the file...
-git add -A
-git commit -m "fix(review): minor fixup for [issue]"
-```
-
-- Only do this for **minor issues** — do not rewrite the developer's logic.
+**Why no fixups:** The reviewer works in the same dev worktree as the developer. Making direct code changes would create uncommitted changes that conflict with the dev-agent's workflow.
 
 ### Handling developer disputes
 
@@ -193,8 +182,6 @@ The developer may disagree with your review feedback and push back with reasonin
 3. **Accept the dispute if it makes sense** — if the developer's reasoning is valid (e.g., the code already handles the case, the pattern is idiomatic, the concern is already addressed elsewhere), acknowledge the error and drop the issue.
 4. **Reject the dispute if it doesn't** — if the developer's reasoning doesn't hold (e.g., the edge case is real, the bug exists, the plan requirement is unmet), explain why clearly and keep the issue as blocking.
 5. **Document disputes in the review** — note any disputes and their resolution in REVIEW_FEEDBACK.md so there's a clear record.
-- If the fix is non-trivial, write it as feedback in `REVIEW_FEEDBACK.md` instead.
-- Document any fixups you made in the review feedback.
 
 ## 5. REVIEW_FEEDBACK.md
 
@@ -202,7 +189,7 @@ After reviewing, write `REVIEW_FEEDBACK.md` in the root of the **dev worktree** 
 
 ```bash
 # Write to dev worktree
-cat > "../${PROJECT_NAME}-dev/REVIEW_FEEDBACK.md" << 'EOF'
+cat > "$DEV_WORKTREE/REVIEW_FEEDBACK.md" << 'EOF'
 # Review Feedback — Step N: [Step Title]
 
 ## Summary
@@ -220,9 +207,6 @@ cat > "../${PROJECT_NAME}-dev/REVIEW_FEEDBACK.md" << 'EOF'
 
 ## ❓ Questions
 - [Clarifying questions about the implementation]
-
-## Fixups Applied (if any)
-- [List any minor fixes you made directly]
 
 ## Iteration
 - Iteration: X/5
@@ -358,16 +342,15 @@ Use the appropriate tools for the detected stack (test runners, linters, formatt
 
 | Action | Command |
 |--------|---------|
-| Create review worktree | `git worktree add "../<name>-review" "feature/plan-<plan-name>"` |
-| Check worktree status | `git worktree list` |
-| Remove review worktree | `git worktree remove "../<name>-review"` |
-| View diff against main | `git diff main...HEAD` |
-| View diff from last commit | `git diff HEAD~1 HEAD` |
-| Read progress | `cat ../<name>-dev/PROGRESS.md` |
-| Read decisions | `cat ../<name>-dev/DECISIONS.md` |
-| Read dev notes | `cat ../<name>-dev/DEV_NOTES.md` |
-| Write review feedback | Write to `../<name>-dev/REVIEW_FEEDBACK.md` |
-| Update progress | Edit `../<name>-dev/PROGRESS.md` |
+| Locate dev worktree | `DEV_WORKTREE="../$(basename $(git rev-parse --show-toplevel))-dev"` |
+| View diff against main | `cd "$DEV_WORKTREE" && git diff main...HEAD` |
+| View diff from last commit | `cd "$DEV_WORKTREE" && git diff HEAD~1 HEAD` |
+| Read progress | `cat "$DEV_WORKTREE/PROGRESS.md"` |
+| Read decisions | `cat "$DEV_WORKTREE/DECISIONS.md"` |
+| Read dev notes | `cat "$DEV_WORKTREE/DEV_NOTES.md"` |
+| Write review feedback | Write to `$DEV_WORKTREE/REVIEW_FEEDBACK.md` |
+| Update progress | Edit `$DEV_WORKTREE/PROGRESS.md` |
+| Run tests (in dev worktree) | `cd "$DEV_WORKTREE" && <test-command>` |
 
 ## Important Reminders
 
@@ -395,8 +378,9 @@ These rules come from real review sessions. Follow them strictly.
 - Making changes directly can break things the reviewer doesn't understand
 - It bypasses the feedback loop — the dev should learn from issues, not have them silently fixed
 - The reviewer may introduce bugs or make wrong assumptions
+- The reviewer works in the same dev worktree — uncommitted changes would conflict with the dev-agent's workflow
 
-**Exceptions:** Truly trivial typos in documentation files (not code) are acceptable as fixups. But packaging issues, missing files, wrong file formats — these are dev tasks.
+**No exceptions.** Even trivial typos should go through the feedback loop. This keeps the commit history clean and ensures every change is intentional.
 
 ### Always verify, never assume
 

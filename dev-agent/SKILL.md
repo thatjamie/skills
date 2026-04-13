@@ -69,12 +69,14 @@ git worktree add "../${PROJECT_NAME}-dev" -b "feature/plan-<plan-name>"
 
 ### Worktree cleanup
 
-- When all steps are complete and approved, ask the user if they want to remove the worktrees.
+- When all steps are complete and approved, ask the user if they want to remove the dev worktree.
 - If the user says yes:
   ```bash
   git worktree remove "../${PROJECT_NAME}-dev"
   ```
 - Otherwise, keep the worktree for inspection.
+
+**Note:** The review-agent does **not** create its own worktree. It works directly in this dev worktree to review your code and write feedback. This avoids git's refusal to checkout the same branch in two worktrees. When cleaning up, only this one dev worktree needs to be removed.
 
 ## 3. Step Implementation
 
