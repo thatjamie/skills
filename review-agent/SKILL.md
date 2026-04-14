@@ -48,14 +48,35 @@ Before reviewing code, make sure you understand:
 - Any dependencies or constraints mentioned in the plan
 - The project's language, framework, and conventions
 
-## 2. Working in the Dev Worktree
+## 2. Locate the Plan Root Directory
+
+All shared state markdown files (`PROGRESS.md`, `DECISIONS.md`, `DEV_NOTES.md`, `REVIEW_FEEDBACK.md`) must be placed **in the same directory as `PLAN.md`** — this is the "plan root." In a monorepo, `PLAN.md` may live in a subdirectory (e.g., `smart-developer/PLAN.md`), NOT at the worktree root. Always locate `PLAN.md` first, then treat its parent directory as the plan root for all shared files.
+
+```
+# Example: monorepo with PLAN.md inside a subdirectory
+DEV_WORKTREE/
+├── smart-developer/          ← plan root (where PLAN.md lives)
+│   ├── PLAN.md
+│   ├── PROGRESS.md           ← HERE (alongside PLAN.md)
+│   ├── DECISIONS.md          ← HERE
+│   ├── DEV_NOTES.md          ← HERE
+│   ├── REVIEW_FEEDBACK.md    ← HERE
+│   ├── src/
+│   └── package.json
+└── smart-reviewer/
+    └── PLAN.md               ← different plan, different plan root
+```
+
+**Rule: `PLAN_ROOT` = directory containing `PLAN.md`.** Never write shared files to the worktree root unless `PLAN.md` is at the root.
+
+## 3. Working in the Dev Worktree
 
 The review-agent does **not** create its own worktree. Instead, it works directly inside the **dev worktree** that the dev-agent created.
 
 **Why no separate review worktree:**
 - Git refuses to checkout the same branch in two worktrees simultaneously (`fatal: '<branch>' is already checked out at '<path>'`).
 - The reviewer's primary job is to **read** code and **write feedback files** — it does not edit source code.
-- All shared state files (`PROGRESS.md`, `DECISIONS.md`, `DEV_NOTES.md`, `REVIEW_FEEDBACK.md`) already live in the dev worktree.
+- All shared state files (`PROGRESS.md`, `DECISIONS.md`, `DEV_NOTES.md`, `REVIEW_FEEDBACK.md`) live alongside `PLAN.md` in the plan root directory.
 
 ### Locating the dev worktree
 
@@ -77,7 +98,7 @@ All review operations (reading diffs, running tests, reading/writing shared stat
 - When all steps are complete and approved, ask the user if they want to remove the dev worktree.
 - If the user says yes, the dev-agent (which owns the worktree) should handle removal.
 
-## 3. Read Shared State and Developer's Notes
+## 4. Read Shared State and Developer's Notes
 
 Before reviewing the code, read the shared state files and the developer's notes from the dev worktree.
 
@@ -123,7 +144,7 @@ This file tells you:
 
 Use all of this context when reviewing — it helps you understand the developer's intent and the reasoning behind their implementation choices.
 
-## 4. Review the Implementation
+## 5. Review the Implementation
 
 ### What to review against
 
@@ -183,7 +204,7 @@ The developer may disagree with your review feedback and push back with reasonin
 4. **Reject the dispute if it doesn't** — if the developer's reasoning doesn't hold (e.g., the edge case is real, the bug exists, the plan requirement is unmet), explain why clearly and keep the issue as blocking.
 5. **Document disputes in the review** — note any disputes and their resolution in REVIEW_FEEDBACK.md so there's a clear record.
 
-## 5. REVIEW_FEEDBACK.md
+## 6. REVIEW_FEEDBACK.md
 
 After reviewing, write `REVIEW_FEEDBACK.md` in the root of the **dev worktree** (where the developer will read it):
 
@@ -231,7 +252,7 @@ EOF
 - **Reference the plan**: Tie feedback back to plan requirements when applicable.
 - **Prioritize**: Distinguish between blocking issues and nice-to-haves.
 
-## 6. PROGRESS.md
+## 7. PROGRESS.md
 
 `PROGRESS.md` is a shared state file in the dev worktree that tracks where the overall workflow stands. Both agents read and write this file.
 
@@ -272,7 +293,7 @@ EOF
 
 Only mark a step as ✅ Complete after the user explicitly approves your APPROVED review. Do not mark Complete before user approval — keep the step 🔄 In Progress while awaiting user confirmation.
 
-## 7. DECISIONS.md
+## 8. DECISIONS.md
 
 `DECISIONS.md` is a persistent decision log that accumulates across all steps. As a reviewer, you should:
 
@@ -282,7 +303,7 @@ Only mark a step as ✅ Complete after the user explicitly approves your APPROVE
 
 If you spot that a current implementation contradicts a past decision, flag it — but the dev-agent owns the decisions file.
 
-## 8. Manual Approval Before Finalizing
+## 9. Manual Approval Before Finalizing
 
 **This is mandatory. Never finalize review without explicit user approval.**
 
@@ -299,7 +320,7 @@ If you spot that a current implementation contradicts a past decision, flag it �
 8. **If the user approves a CHANGES_REQUIRED review** → the dev-agent will read `REVIEW_FEEDBACK.md` and address the issues. Wait for their next iteration.
 9. **If the user requests changes to your review** → adjust `REVIEW_FEEDBACK.md` based on their feedback, keep the step In Progress, and ask for approval again.
 
-## 9. Iteration Loop
+## 10. Iteration Loop
 
 After writing feedback, the developer will address it:
 
@@ -312,7 +333,7 @@ After writing feedback, the developer will address it:
 
 **Maximum 5 iterations per step.** After 5 iterations, if there are still blocking issues, escalate to the user — they may need to adjust the plan or make a judgment call.
 
-## 10. Plan Changes
+## 11. Plan Changes
 
 The user may update `PLAN.md` or other markdown files during the workflow. When instructed:
 
@@ -321,7 +342,7 @@ The user may update `PLAN.md` or other markdown files during the workflow. When 
 3. If the current step's requirements changed, re-evaluate the implementation against the new requirements.
 4. Update your review criteria accordingly.
 
-## 11. Language and Framework Detection
+## 12. Language and Framework Detection
 
 This skill is language-agnostic. Detect the project's stack from these signals:
 
@@ -343,18 +364,20 @@ Use the appropriate tools for the detected stack (test runners, linters, formatt
 | Action | Command |
 |--------|---------|
 | Locate dev worktree | `DEV_WORKTREE="../$(basename $(git rev-parse --show-toplevel))-dev"` |
+| Locate plan root | `PLAN_ROOT` = directory containing `PLAN.md` inside `$DEV_WORKTREE` |
 | View diff against main | `cd "$DEV_WORKTREE" && git diff main...HEAD` |
 | View diff from last commit | `cd "$DEV_WORKTREE" && git diff HEAD~1 HEAD` |
-| Read progress | `cat "$DEV_WORKTREE/PROGRESS.md"` |
-| Read decisions | `cat "$DEV_WORKTREE/DECISIONS.md"` |
-| Read dev notes | `cat "$DEV_WORKTREE/DEV_NOTES.md"` |
-| Write review feedback | Write to `$DEV_WORKTREE/REVIEW_FEEDBACK.md` |
-| Update progress | Edit `$DEV_WORKTREE/PROGRESS.md` |
+| Read progress | `cat "$PLAN_ROOT/PROGRESS.md"` |
+| Read decisions | `cat "$PLAN_ROOT/DECISIONS.md"` |
+| Read dev notes | `cat "$PLAN_ROOT/DEV_NOTES.md"` |
+| Write review feedback | Write to `$PLAN_ROOT/REVIEW_FEEDBACK.md` |
+| Update progress | Edit `$PLAN_ROOT/PROGRESS.md` |
 | Run tests (in dev worktree) | `cd "$DEV_WORKTREE" && <test-command>` |
 
 ## Important Reminders
 
 - **Only review the current step** — do not review future steps or out-of-scope items.
+- **Write shared files to the plan root** — `PROGRESS.md`, `REVIEW_FEEDBACK.md`, etc. go alongside `PLAN.md`, NOT at the worktree root. Always locate `PLAN.md` first to determine the plan root directory.
 - **Write feedback BEFORE asking for approval** — always write `REVIEW_FEEDBACK.md` and update `PROGRESS.md` BEFORE presenting your summary to the user and asking for approval. Never ask "Do you approve?" while the feedback file is empty or unwritten.
 - **Never finalize without user approval** — after writing feedback, ask the user to approve. Only mark ✅ Complete after user approval of an APPROVED review.
 - **Read PROGRESS.md, DECISIONS.md, and DEV_NOTES.md first** — understand the full context before reviewing.
@@ -365,7 +388,7 @@ Use the appropriate tools for the detected stack (test runners, linters, formatt
 - **Max 5 review iterations per step** — then escalate to the user.
 - **Re-read the plan when asked** — plans change, stay current.
 
-## 12. Reviewer Discipline — Hard-Won Lessons
+## 13. Reviewer Discipline — Hard-Won Lessons
 
 These rules come from real review sessions. Follow them strictly.
 

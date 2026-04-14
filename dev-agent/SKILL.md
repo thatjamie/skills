@@ -47,7 +47,28 @@ Before writing any code, make sure you understand:
 - The full scope of the current step, not just the immediate line item
 - Any dependencies on previous steps that should already be complete
 
-## 2. Git Worktree Management
+## 2. Locate the Plan Root Directory
+
+All shared state markdown files (`PROGRESS.md`, `DECISIONS.md`, `DEV_NOTES.md`, `REVIEW_FEEDBACK.md`) must be placed **in the same directory as `PLAN.md`** — this is the "plan root." In a monorepo, `PLAN.md` may live in a subdirectory (e.g., `smart-developer/PLAN.md`), NOT at the worktree root. Always locate `PLAN.md` first, then treat its parent directory as the plan root for all shared files.
+
+```
+# Example: monorepo with PLAN.md inside a subdirectory
+DEV_WORKTREE/
+├── smart-developer/          ← plan root (where PLAN.md lives)
+│   ├── PLAN.md
+│   ├── PROGRESS.md           ← HERE (alongside PLAN.md)
+│   ├── DECISIONS.md          ← HERE
+│   ├── DEV_NOTES.md          ← HERE
+│   ├── REVIEW_FEEDBACK.md    ← HERE
+│   ├── src/
+│   └── package.json
+└── smart-reviewer/
+    └── PLAN.md               ← different plan, different plan root
+```
+
+**Rule: `PLAN_ROOT` = directory containing `PLAN.md`.** Never write shared files to the worktree root unless `PLAN.md` is at the root.
+
+## 3. Git Worktree Management
 
 ### Creating the dev worktree
 
@@ -78,7 +99,7 @@ git worktree add "../${PROJECT_NAME}-dev" -b "feature/plan-<plan-name>"
 
 **Note:** The review-agent does **not** create its own worktree. It works directly in this dev worktree to review your code and write feedback. This avoids git's refusal to checkout the same branch in two worktrees. When cleaning up, only this one dev worktree needs to be removed.
 
-## 3. Step Implementation
+## 4. Step Implementation
 
 ### Before coding
 
@@ -102,9 +123,9 @@ git worktree add "../${PROJECT_NAME}-dev" -b "feature/plan-<plan-name>"
 - A step is "complete" when you've implemented all sub-items and written `DEV_NOTES.md`.
 - You may need to create supporting code (utilities, helpers, types) if the current step requires it — that's fine. Just don't implement features from future steps.
 
-## 4. DEV_NOTES.md
+## 5. DEV_NOTES.md
 
-After implementing a step (or a review iteration), write `DEV_NOTES.md` in the root of the dev worktree. This is how you communicate with the reviewer.
+After implementing a step (or a review iteration), write `DEV_NOTES.md` in the **plan root** (the same directory as `PLAN.md`). This is how you communicate with the reviewer.
 
 Use this structure:
 
@@ -130,9 +151,9 @@ Use this structure:
 
 **Update `DEV_NOTES.md` every time you make changes**, not just at the end. The reviewer relies on this file.
 
-## 5. PROGRESS.md
+## 6. PROGRESS.md
 
-`PROGRESS.md` is a shared state file in the dev worktree that tracks where the overall workflow stands. Both the dev-agent and review-agent read and write this file.
+`PROGRESS.md` is a shared state file in the **plan root** (alongside `PLAN.md`) that tracks where the overall workflow stands. Both the dev-agent and review-agent read and write this file.
 
 ### When to update
 
@@ -171,9 +192,9 @@ Use this structure:
 
 This file is the single source of truth for workflow state. When resuming work after a break, always read this first.
 
-## 6. DECISIONS.md
+## 7. DECISIONS.md
 
-`DECISIONS.md` is a persistent decision log in the dev worktree that accumulates across all steps. Unlike `DEV_NOTES.md` which gets overwritten each iteration, decisions persist so they are never lost.
+`DECISIONS.md` is a persistent decision log in the **plan root** (alongside `PLAN.md`) that accumulates across all steps. Unlike `DEV_NOTES.md` which gets overwritten each iteration, decisions persist so they are never lost.
 
 ### When to update
 
@@ -202,7 +223,7 @@ This file is the single source of truth for workflow state. When resuming work a
 
 Decisions from Step 1 often affect Step 4. Without a persistent log, you'd have to dig through git history and overwritten `DEV_NOTES.md` files to remember why something was done a certain way. Both agents read this file before starting work on a new step.
 
-## 7. Manual Approval Before Commit
+## 8. Manual Approval Before Commit
 
 **This is mandatory. Never commit without explicit user approval.**
 
@@ -231,7 +252,7 @@ Refs: PLAN.md Step N
 
 Use conventional commit prefixes: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:` as appropriate.
 
-## 8. Iteration Loop
+## 9. Iteration Loop
 
 After committing, the reviewer will examine your changes. The cycle is:
 
@@ -257,7 +278,7 @@ In `DEV_NOTES.md`, use a "Review feedback respectfully disputed" section for ite
 
 **Maximum 5 iterations per step.** After 5 iterations, pause and ask the user how to proceed — they may want to adjust the plan, skip the issue, or give different direction.
 
-## 9. Plan Changes
+## 10. Plan Changes
 
 The user may update `PLAN.md` or other markdown files during the workflow. When instructed:
 
@@ -266,7 +287,7 @@ The user may update `PLAN.md` or other markdown files during the workflow. When 
 3. If the current step was modified, assess whether your existing implementation still aligns.
 4. If a future step changed, note it but continue with the current step unless the user says otherwise.
 
-## 10. Language and Framework Detection
+## 11. Language and Framework Detection
 
 This skill is language-agnostic. Detect the project's stack from these signals:
 
@@ -299,6 +320,7 @@ Follow the conventions of whatever stack you detect. Use the project's existing 
 ## Important Reminders
 
 - **Never auto-advance to the next step** — the user controls step progression.
+- **Write shared files to the plan root** — `PROGRESS.md`, `DEV_NOTES.md`, `DECISIONS.md` go alongside `PLAN.md`, NOT at the worktree root. Always locate `PLAN.md` first to determine the plan root directory.
 - **Never commit without user approval** — always show the diff and ask first.
 - **Always update DEV_NOTES.md** — the reviewer depends on it.
 - **Always update PROGRESS.md after committing** — keep the shared state current.
